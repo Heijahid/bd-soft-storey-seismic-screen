@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BD Soft-Storey Seismic Screen</title>
+<style>
+  body{font-family:system-ui,sans-serif;margin:0;background:#f6f7f9;color:#1c2430}
+  main{max-width:880px;margin:0 auto;padding:24px 16px 48px}
+  h1{font-size:1.5rem;margin:.2em 0}
+  .sub{color:#55606e;margin-top:0}
+  .card{background:#fff;border:1px solid #dde2e8;border-radius:12px;padding:16px;margin:14px 0}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+  label{font-size:.82rem;color:#44505e;display:block}
+  input,select{width:100%;box-sizing:border-box;padding:7px;margin-top:3px;border:1px solid #c6ced8;border-radius:7px}
+  button{background:#0b5cad;color:#fff;border:0;border-radius:8px;padding:10px 18px;font-size:1rem;cursor:pointer;margin-top:12px}
+  .badge{display:inline-block;padding:4px 12px;border-radius:99px;font-weight:700;color:#fff}
+  .extreme{background:#b3261e}.soft{background:#e07b00}.regular{background:#1e7d32}
+  .bar-row{display:grid;grid-template-columns:64px 1fr 150px;gap:8px;align-items:center;font-size:.82rem;margin:4px 0}
+  .bar{height:16px;background:#e8edf2;border-radius:4px;overflow:hidden;display:flex}
+  .bar .col{background:#0b5cad}.bar .inf{background:#f2a541}
+  table{border-collapse:collapse;width:100%;font-size:.88rem}
+  td,th{border-bottom:1px solid #e3e8ee;padding:5px 6px;text-align:right}
+  td:first-child,th:first-child{text-align:left}
+  .note{font-size:.84rem;color:#55606e}
+</style>
+</head>
+<body>
+<main>
+  <h1>🏢 BD Soft-Storey Seismic Screen</h1>
+  <p class="sub">Is the open ground floor of a Bangladeshi RC building a soft
+  storey? Storey-stiffness screening by the BNBC 2020 definition, with drift
+  concentration and Monte Carlo uncertainty. Educational tool — not a
+  structural assessment.</p>
+
+  <div class="card">
+    <div class="grid">
+      <label>BNBC seismic zone
+        <select id="zone">
+          <option value="1">Zone 1 (Z=0.12) — Khulna/Barishal</option>
+          <option value="2" selected>Zone 2 (Z=0.20) — Dhaka</option>
+          <option value="3">Zone 3 (Z=0.28) — Chattogram</option>
+          <option value="4">Zone 4 (Z=0.36) — Sylhet</option>
+        </select></label>
+      <label>Storeys <input id="n" type="number" value="6" min="2" max="30"></label>
+      <label>Ground storey height (m) <input id="hg" type="number" step="0.1" value="3.6"></label>
+      <label>Typical storey height (m) <input id="ht" type="number" step="0.1" value="3.0"></label>
+      <label>Columns per storey <input id="cols" type="number" value="12" min="1"></label>
+      <label>Column width b (m) <input id="cb" type="number" step="0.05" value="0.30"></label>
+      <label>Column depth d (m) <input id="cd" type="number" step="0.05" value="0.45"></label>
+      <label>Ground infill length in direction (m) <input id="ig" type="number" step="1" value="0"></label>
+      <label>Upper infill length in direction (m) <input id="iu" type="number" step="1" value="24"></label>
+      <label>Infill thickness (m) <input id="th" type="number" step="0.025" value="0.125"></label>
+      <label>Mass per storey (t) <input id="mass" type="number" step="10" value="180"></label>
+      <label>Infill effectiveness 0–1 (assumption) <input id="eff" type="number" step="0.05" value="0.3" min="0" max="1"></label>
+    </div>
+    <button id="run">Screen this building</button>
+    <p class="note">Defaults are a synthetic example: 6-storey Dhaka frame,
+    open ground floor for parking, brick-infilled flats above. Column
+    stiffness 12EI/h³ (E from ACI 4700√f′c, f′c=25 MPa, cracked factor 0.7);
+    infill as a shear panel, E<sub>m</sub>=3 GPa assumed.</p>
+  </div>
+
+  <div class="card" id="out" hidden></div>
+  <p class="note">Method, validation and limitations:
+  <a href="https://github.com/Heijahid/bd-soft-storey-seismic-screen">github.com/Heijahid/bd-soft-storey-seismic-screen</a></p>
+</main>
+<script>
+const Z={1:0.12,2:0.20,3:0.28,4:0.36};
+const $=id=>document.getElementById(id);
+function stiffness(s,ec,em,eff){
+  const I=s.cb*Math.pow(s.cd,3)/12;
+  const kcol=s.cols*12*ec*0.7*I/Math.pow(s.h,3)/1000;      // kN/m
+  const kinf=eff*(em/2.5)*(s.infill*s.th)/s.h/1000;
+  return {col:kcol,inf:kinf,total:kcol+kinf};
+}
+function classify(k){
+  return k.map((ki,i)=>{
+    const above=k.slice(i+1,i+4);
+    if(!above.length) return {ratio:null,cls:"n/a (top)"};
+    const ra=ki/above[0], rg=ki/(above.reduce((a,b)=>a+b,0)/above.length);
+    const cls=(ra<0.60||rg<0.70)?"extreme soft storey":
+              (ra<0.70||rg<0.80)?"soft storey":"regular";
+    return {ratio:Math.min(ra,rg),ra,rg,cls};
+  });
+}
+function drift(storeys,k,zone){
+  let cum=0; const H=storeys.map(s=>cum+=s.h);
+  const W=storeys.reduce((a,s)=>a+s.mass,0)*9.81, V=Z[zone]*W;
+  const mh=storeys.map((s,i)=>s.mass*H[i]), tot=mh.reduce((a,b)=>a+b,0);
+  const F=mh.map(x=>V*x/tot);
+  const shear=[]; let run=0;
+  for(let i=F.length-1;i>=0;i--){run+=F[i];shear[i]=run;}
+  const dr=shear.map((v,i)=>v/k[i]/storeys[i].h);
+  const upper=dr.slice(1).sort((a,b)=>a-b);
+  const med=upper[Math.floor(upper.length/2)];
+  return {dr,conc:dr[0]/med};
+}
+function gauss(){let u=0,v=0;while(!u)u=Math.random();while(!v)v=Math.random();
+  return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);}
+function run(){
+  const n=+$("n").value, zone=+$("zone").value;
+  const base={cols:+$("cols").value,cb:+$("cb").value,cd:+$("cd").value,
+              th:+$("th").value,mass:+$("mass").value};
+  const storeys=[{...base,h:+$("hg").value,infill:+$("ig").value}];
+  for(let i=1;i<n;i++) storeys.push({...base,h:+$("ht").value,infill:+$("iu").value});
+  const ec=4700*Math.sqrt(25)*1e6, em=3e9, eff=+$("eff").value;
+  const parts=storeys.map(s=>stiffness(s,ec,em,eff));
+  const k=parts.map(p=>p.total), cls=classify(k);
+  const clsCol=classify(parts.map(p=>p.col));
+  const d=drift(storeys,k,zone);
+  // Monte Carlo, same spreads as the Python version
+  let soft=0,extreme=0; const N=2000, ratios=[];
+  for(let t=0;t<N;t++){
+    const ec2=ec*Math.exp(gauss()*0.15), em2=em*Math.exp(gauss()*0.40);
+    const eff2=Math.min(1,Math.max(0.05,eff+gauss()*0.15));
+    const kk=storeys.map(s=>stiffness(s,ec2,em2,eff2).total);
+    const g=classify(kk)[0]; ratios.push(g.ratio);
+    if(g.cls==="extreme soft storey"){extreme++;soft++;}
+    else if(g.cls==="soft storey") soft++;
+  }
+  ratios.sort((a,b)=>a-b);
+  const g=cls[0], badge=g.cls.startsWith("extreme")?"extreme":
+        g.cls.startsWith("soft")?"soft":"regular";
+  const kmax=Math.max(...k);
+  const bars=parts.map((p,i)=>`<div class="bar-row"><span>Storey ${i+1}</span>
+    <div class="bar"><div class="col" style="width:${100*p.col/kmax}%"></div>
+    <div class="inf" style="width:${100*p.inf/kmax}%"></div></div>
+    <span>${Math.round(p.total).toLocaleString()} kN/m</span></div>`).join("");
+  const rows=cls.map((c,i)=>`<tr><td>${i+1}</td><td>${Math.round(k[i]).toLocaleString()}</td>
+    <td>${c.ratio===null?"—":c.ratio.toFixed(2)}</td><td>${c.cls}</td>
+    <td>${d.dr[i].toFixed(4)}</td></tr>`).join("");
+  $("out").hidden=false;
+  $("out").innerHTML=`
+    <p>Ground storey verdict: <span class="badge ${badge}">${g.cls}</span>
+    &nbsp;stiffness ratio <b>${g.ratio.toFixed(2)}</b> (BNBC soft &lt; 0.70/0.80,
+    extreme &lt; 0.60/0.70)</p>
+    <p>Ground drift concentration <b>×${d.conc.toFixed(1)}</b> vs typical upper
+    storey · columns-only cross-check ratio <b>${clsCol[0].ratio.toFixed(2)}</b>
+    (${clsCol[0].cls})</p>
+    <p>Monte Carlo (${N} runs): P(soft or extreme) =
+    <b>${(100*soft/N).toFixed(0)}%</b>, P(extreme) = <b>${(100*extreme/N).toFixed(0)}%</b>,
+    ground ratio median ${ratios[N>>1].toFixed(2)}
+    (p10 ${ratios[Math.floor(N*0.1)].toFixed(2)}, p90 ${ratios[Math.floor(N*0.9)].toFixed(2)})</p>
+    <h3>Storey stiffness (blue = columns, orange = infill)</h3>${bars}
+    <table><tr><th>Storey</th><th>k (kN/m)</th><th>ratio</th><th>class</th>
+    <th>drift ratio</th></tr>${rows}</table>
+    <p class="note">Drift from a shear-building model under triangular load
+    with base shear Z·W — a screening comparison, not a design check.
+    A soft/extreme verdict means: get a detailed assessment by a licensed
+    structural engineer; it does not by itself prove the building unsafe,
+    and a regular verdict does not prove it safe.</p>`;
+}
+$("run").addEventListener("click",run);
+run();
+</script>
+</body>
+</html>

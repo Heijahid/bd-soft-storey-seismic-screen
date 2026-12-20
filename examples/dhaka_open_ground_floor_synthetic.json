@@ -1,0 +1,61 @@
+{
+  "name": "Example: 6-storey Dhaka RC frame, open ground floor (synthetic)",
+  "zone": 2,
+  "fc_mpa": 25,
+  "storeys": [
+    {
+      "height_m": 3.6,
+      "columns": 12,
+      "col_b_m": 0.3,
+      "col_d_m": 0.45,
+      "infill_length_m": 0,
+      "infill_thickness_m": 0.125,
+      "mass_t": 180
+    },
+    {
+      "height_m": 3.0,
+      "columns": 12,
+      "col_b_m": 0.3,
+      "col_d_m": 0.45,
+      "infill_length_m": 24,
+      "infill_thickness_m": 0.125,
+      "mass_t": 180
+    },
+    {
+      "height_m": 3.0,
+      "columns": 12,
+      "col_b_m": 0.3,
+      "col_d_m": 0.45,
+      "infill_length_m": 24,
+      "infill_thickness_m": 0.125,
+      "mass_t": 180
+    },
+    {
+      "height_m": 3.0,
+      "columns": 12,
+      "col_b_m": 0.3,
+      "col_d_m": 0.45,
+      "infill_length_m": 24,
+      "infill_thickness_m": 0.125,
+      "mass_t": 180
+    },
+    {
+      "height_m": 3.0,
+      "columns": 12,
+      "col_b_m": 0.3,
+      "col_d_m": 0.45,
+      "infill_length_m": 24,
+      "infill_thickness_m": 0.125,
+      "mass_t": 180
+    },
+    {
+      "height_m": 3.0,
+      "columns": 12,
+      "col_b_m": 0.3,
+      "col_d_m": 0.45,
+      "infill_length_m": 24,
+      "infill_thickness_m": 0.125,
+      "mass_t": 180
+    }
+  ]
+}
